@@ -16,24 +16,14 @@ pipeline = IdolPipeline.from_pretrained(os.environ.get('IDOL_WEIGHTS', 'speridla
                                         device='cuda' if zero_gpu else None, optimize=not zero_gpu)
 OUTPUT_DIR = tempfile.mkdtemp(prefix='idol-')
 if zero_gpu:
-    from idol.fast.ops import kernel
-    kernel()  # downloaded and loaded at startup, not on a visitor's GPU time
-_fast = None
-
-
-def fast_pipeline():
-    # built once per GPU worker, since it moves tensors to the GPU
-    global _fast
-    if _fast is None:
-        from idol.fast import FastIdolPipeline
-        _fast = FastIdolPipeline(pipeline)
-    return _fast
+    from idol.fast import prefetch_kernel
+    prefetch_kernel()
 
 
 def generate(image, mode, steps, cfg_strength, rescale_t, seed, num_gaussians):
-    output = (fast_pipeline() if zero_gpu else pipeline)(image, mode=mode, seed=seed, steps=steps,
+    output = (pipeline.fast if zero_gpu else pipeline)(image, mode=mode, seed=seed, steps=steps,
                                                           cfg_strength=cfg_strength, rescale_t=rescale_t,
                                                           num_gaussians=num_gaussians)
     path = os.path.join(OUTPUT_DIR, f'idol-seed{seed}-{num_gaussians}-{uuid.uuid4().hex[:8]}.ply')
-    (output if zero_gpu else output.gaussian).save_ply(path)
+    output.save_ply(path)
     return path, output.preprocessed_image

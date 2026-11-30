@@ -1,12 +1,5 @@
-"""Fast Idol pipeline on CUDA (Python + idol_cuda kernels).
-
-Front end (preprocess, BiRefNet, DINOv3, FLUX.2 VAE) is the reference code; the RNG is consumed in the same order
-as the reference (seed, VAE posterior noise, latent noise, camera noise), so the sampler starts from the same noise.
-Then: fast sampler (fast/model.py), octree descent with a loop-free systematic resampling, the reference Gaussian
-decoder, and the Gaussian activations + PLY columns fused in one kernel (`gaussians_ply`), written with one write.
-"""
-
 from threading import Lock
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -96,7 +89,7 @@ class FastIdolPipeline:
         if (args['model_channels'], args.get('num_heads', 16), args.get('num_head_channels', 64)) != (C, H, D):
             raise ValueError('FastIdolPipeline requires the IDOL Standard denoiser dimensions (1024 channels, 16 heads of 64)')
         self.ref = ref
-        self.sampler = FastDenoiser(self.ref.denoiser, attn='cudnn')
+        self.sampler = FastDenoiser(self.ref.denoiser)
         self.K = kernel()
         g = self.ref.decoder_gs
         rc = g.rep_config
@@ -122,7 +115,7 @@ class FastIdolPipeline:
         def mark(name):
             if timings is not None:
                 torch.cuda.synchronize()
-                timings.append((name, __import__('time').perf_counter()))
+                timings.append((name, perf_counter()))
         mark('start')
         prepared = ref.preprocess(image, mode=mode)
         pixels = torch.from_numpy(np.array(prepared)).permute(2, 0, 1).float().div(255.0)[None].to(ref.device)

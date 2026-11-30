@@ -83,17 +83,16 @@ speed.
 ### Fast CUDA inference
 
 The fused sampler requires an NVIDIA GPU with compute capability 8.0 or newer (Ampere or later).
-Install the `fast` extra and wrap an eager CUDA pipeline. Concurrent calls run one at a time per process.
+Install the `fast` extra and access the eager CUDA pipeline’s `.fast` sampler. Concurrent calls run one at a time per process.
 
 ```python
 from idol import IdolPipeline
-from idol.fast import FastIdolPipeline
 
-pipeline = FastIdolPipeline(IdolPipeline.from_pretrained(device="cuda", optimize=False))
+pipeline = IdolPipeline.from_pretrained(device="cuda", optimize=False).fast
 pipeline("photo.jpg", mode="real").save_ply("model.ply")
 ```
 
-For offline deployments, call `idol.fast.ops.prefetch_kernel()` when building the image to cache the pinned CUDA kernel.
+For offline deployments, call `idol.fast.prefetch_kernel()` when building the image to cache the pinned CUDA kernel.
 
 ### Python API
 
