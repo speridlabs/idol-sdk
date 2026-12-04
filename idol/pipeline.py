@@ -3,6 +3,7 @@ import os
 import types
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Optional, Union
 
 import numpy as np
@@ -31,6 +32,9 @@ class IdolOutput:
     gaussian: Gaussian               # the object; .save_ply(path) writes a standard 3DGS PLY
     preprocessed_image: Image.Image  # the 1024 x 1024 image the model saw (background removed, cropped)
     camera: dict                     # predicted input camera: yaw, pitch (radians), radius, fov (degrees)
+
+    def save_ply(self, path: str) -> None:
+        self.gaussian.save_ply(path)
 
 
 def compile_for_sampling(denoiser):
@@ -95,6 +99,12 @@ class IdolPipeline:
             encoders = encoder_sources(json.load(f), kwargs.get('image_encoders'))
         require_encoder_access(hub_repos([encoders['dinov3'], encoders['flux2_vae']]))
         return cls(snapshot_download(repo_or_dir, allow_patterns=WEIGHT_FILES), **kwargs)
+
+    @cached_property
+    def fast(self):
+        """Build the fused CUDA sampler on first use with this pipeline's eager weights."""
+        from .fast import FastIdolPipeline
+        return FastIdolPipeline(self)
 
     def preprocess(self, image: Union[str, Image.Image], mode: str = 'synthetic',
                    crop_margin: Optional[float] = None) -> Image.Image:
